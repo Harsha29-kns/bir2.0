@@ -250,6 +250,25 @@ body {
   box-shadow: 0 8px 20px rgba(139, 21, 56, 0.28);
 }
 
+.nav-visitors {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 160, 54, 0.35);
+  background: linear-gradient(135deg, #fffaf3, #fff1f5);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.nav-visitors strong {
+  color: var(--crimson);
+  font-weight: 800;
+}
+
 /* Typography & Buttons */
 h1, h2, h3 {
   font-family: "Cormorant Garamond", serif;
@@ -1185,6 +1204,22 @@ h1, h2, h3 {
   font-size: 0.95rem;
 }
 
+.footer-visits {
+  display: inline-block;
+  margin: 14px auto 0;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(246, 213, 122, 0.35);
+  color: #fff;
+  font-size: 0.86rem;
+}
+
+.stat-chip-visits {
+  border-color: rgba(139, 21, 56, 0.24);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(255, 243, 246, 0.96));
+}
+
 /* LIGHTBOX */
 .lightbox {
   position: fixed;
@@ -1348,7 +1383,8 @@ h1, h2, h3 {
   .traits-grid {
     grid-template-columns: 1fr;
   }
-  .music-label {
+  .music-label,
+  .visitors-label {
     display: none;
   }
   .mosaic-viewport {

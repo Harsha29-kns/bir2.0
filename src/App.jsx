@@ -32,6 +32,14 @@ export default function App() {
   const [hasEntered, setHasEntered] = useState(false);
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [heroImgLoaded, setHeroImgLoaded] = useState(false);
+  const [visitCount, setVisitCount] = useState(() => {
+    try {
+      const cached = Number(localStorage.getItem("padhu_visit_count"));
+      return Number.isFinite(cached) && cached > 0 ? cached : null;
+    } catch (_) {
+      return null;
+    }
+  });
   const [mosaicMeta, setMosaicMeta] = useState(null);
   const [lightboxState, setLightboxState] = useState({
     open: false,
@@ -57,6 +65,48 @@ export default function App() {
       .then((r) => r.json())
       .then((data) => setMosaicMeta(data))
       .catch((err) => console.error("Failed to load mosaic metadata:", err));
+  }, []);
+
+  // Global shared visit counter + localStorage cache fallback
+  useEffect(() => {
+    let cancelled = false;
+    const NAMESPACE = "harsha29-kns-padhu-birthday";
+    const KEY = "visits";
+
+    async function syncVisitCount() {
+      const alreadyCounted = sessionStorage.getItem("padhu_visit_counted") === "1";
+      const endpoint = alreadyCounted
+        ? `https://abacus.jasoncameron.dev/get/${NAMESPACE}/${KEY}`
+        : `https://abacus.jasoncameron.dev/hit/${NAMESPACE}/${KEY}`;
+
+      try {
+        let res = await fetch(endpoint);
+        if (!res.ok && alreadyCounted) {
+          res = await fetch(`https://abacus.jasoncameron.dev/hit/${NAMESPACE}/${KEY}`);
+        }
+        if (!res.ok) throw new Error("Counter unavailable");
+        const data = await res.json();
+        if (!cancelled && typeof data?.value === "number") {
+          setVisitCount(data.value);
+          localStorage.setItem("padhu_visit_count", String(data.value));
+          sessionStorage.setItem("padhu_visit_counted", "1");
+        }
+      } catch (_) {
+        // Offline / blocked fallback using browser cache
+        try {
+          const prev = Number(localStorage.getItem("padhu_visit_count")) || 0;
+          const next = alreadyCounted ? Math.max(1, prev) : prev + 1;
+          localStorage.setItem("padhu_visit_count", String(next));
+          sessionStorage.setItem("padhu_visit_counted", "1");
+          if (!cancelled) setVisitCount(next);
+        } catch (_) {}
+      }
+    }
+
+    syncVisitCount();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const cellMap = useMemo(() => {
@@ -167,6 +217,11 @@ export default function App() {
                 {musicPlaying ? "Pause Tune" : "Play Tune"}
               </span>
             </button>
+            <div className="nav-visitors" title="Total Visitors">
+              <span aria-hidden="true">👁️</span>
+              <span className="visitors-label">Visitors:</span>
+              <strong>{visitCount !== null ? visitCount.toLocaleString() : "…"}</strong>
+            </div>
             <motion.button
               type="button"
               className="btn-celebrate"
@@ -249,6 +304,12 @@ export default function App() {
                   <span className="stat-num">∞</span>
                   <span className="stat-label">Bestie Vibes</span>
                 </div>
+                <div className="stat-chip stat-chip-visits">
+                  <span className="stat-num">
+                    {visitCount !== null ? visitCount.toLocaleString() : "…"}
+                  </span>
+                  <span className="stat-label">Total Visits 👀</span>
+                </div>
               </div>
             </motion.div>
 
@@ -319,6 +380,11 @@ export default function App() {
           <p className="footer-sub">
             Crafted with 103 memories, 6,577 photo tiles, and endless bestie love.
           </p>
+          {visitCount !== null && (
+            <p className="footer-visits">
+              🎉 <strong>{visitCount.toLocaleString()}</strong> total birthday visits
+            </p>
+          )}
         </div>
       </footer>
 
