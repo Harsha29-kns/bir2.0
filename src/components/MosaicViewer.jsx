@@ -25,6 +25,9 @@ export default function MosaicViewer({ mosaicMeta, cellMap, hasEntered, onOpenPh
   const [tourActive, setTourActive] = useState(false);
   const [tourStep, setTourStep] = useState(-1);
   const [autoPreviewLabel, setAutoPreviewLabel] = useState("");
+  const [mosaicLoaded, setMosaicLoaded] = useState(false);
+  const [atlasLoaded, setAtlasLoaded] = useState(false);
+  const [loadProgress, setLoadProgress] = useState(0);
   const tourTimerRef = useRef(null);
   const previewTimersRef = useRef([]);
   const autoPreviewDoneRef = useRef(false);
@@ -409,9 +412,9 @@ export default function MosaicViewer({ mosaicMeta, cellMap, hasEntered, onOpenPh
     runTourStep(0);
   }, [runTourStep, stopTour]);
 
-  // Auto-start repeating zoom-in & zoom-out loop when mosaic first enters view after opening
+  // Auto-start repeating zoom-in & zoom-out loop when mosaic + HD tiles are loaded and enter view
   useEffect(() => {
-    if (!hasEntered || autoPreviewDoneRef.current || !viewportRef.current) return;
+    if (!hasEntered || !mosaicLoaded || !atlasLoaded || autoPreviewDoneRef.current || !viewportRef.current) return;
     const vp = viewportRef.current;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -430,7 +433,7 @@ export default function MosaicViewer({ mosaicMeta, cellMap, hasEntered, onOpenPh
 
     observer.observe(vp);
     return () => observer.disconnect();
-  }, [hasEntered, startTour]);
+  }, [hasEntered, mosaicLoaded, startTour]);
 
   useEffect(() => {
     return () => {
@@ -439,9 +442,11 @@ export default function MosaicViewer({ mosaicMeta, cellMap, hasEntered, onOpenPh
     };
   }, []);
 
-  // Load images once
+  // Load images progressively (main mosaic first with byte progress, atlas & target in parallel)
   useEffect(() => {
-    const loadImg = (src) =>
+    let cancelled = false;
+
+    const loadSimpleImg = (src) =>
       new Promise((resolve) => {
         const img = new Image();
         img.decoding = "async";
@@ -450,14 +455,90 @@ export default function MosaicViewer({ mosaicMeta, cellMap, hasEntered, onOpenPh
         img.src = src;
       });
 
-    Promise.all([
-      loadImg("assets/mosaic_web.webp"),
-      loadImg("assets/target_aligned.webp"),
-      loadImg("assets/tile_atlas.webp"),
-    ]).then(([mosaic, target, atlas]) => {
-      imgsRef.current = { mosaic, target, atlas, ready: true };
+    const loadWithProgress = async (src, onProg) => {
+      try {
+        const res = await fetch(src);
+        if (!res.ok || !res.body) throw new Error("No stream");
+        const total = Number(res.headers.get("Content-Length")) || 0;
+        const reader = res.body.getReader();
+        const chunks = [];
+        let received = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (cancelled) return null;
+          chunks.push(value);
+          received += value.byteLength;
+          if (total > 0) {
+            onProg(Math.min(96, Math.round((received / total) * 96)));
+          }
+        }
+
+        const blob = new Blob(chunks, {
+          type: res.headers.get("Content-Type") || "image/webp",
+        });
+        const objUrl = URL.createObjectURL(blob);
+        return await new Promise((resolve) => {
+          const img = new Image();
+          img.decoding = "async";
+          img.onload = () => {
+            URL.revokeObjectURL(objUrl);
+            onProg(100);
+            resolve(img);
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(objUrl);
+            resolve(null);
+          };
+          img.src = objUrl;
+        });
+      } catch (_) {
+        onProg(55);
+        const img = await loadSimpleImg(src);
+        onProg(100);
+        return img;
+      }
+    };
+
+    let mosaicPct = 0;
+    let atlasPct = 0;
+    const updateCombined = () => {
+      if (!cancelled) {
+        setLoadProgress(Math.round(mosaicPct * 0.72 + atlasPct * 0.28));
+      }
+    };
+
+    loadWithProgress("assets/mosaic_web.webp", (pct) => {
+      mosaicPct = pct;
+      updateCombined();
+    }).then((mosaic) => {
+      if (cancelled) return;
+      imgsRef.current.mosaic = mosaic;
+      imgsRef.current.ready = true;
+      setMosaicLoaded(true);
       scheduleDraw();
     });
+
+    loadWithProgress("assets/tile_atlas.webp", (pct) => {
+      atlasPct = pct;
+      updateCombined();
+    }).then((atlas) => {
+      if (cancelled) return;
+      imgsRef.current.atlas = atlas;
+      setAtlasLoaded(true);
+      scheduleDraw();
+    });
+
+    loadSimpleImg("assets/target_aligned.webp").then((target) => {
+      if (cancelled) return;
+      imgsRef.current.target = target;
+      scheduleDraw();
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [scheduleDraw]);
 
   useEffect(() => {
@@ -868,6 +949,32 @@ export default function MosaicViewer({ mosaicMeta, cellMap, hasEntered, onOpenPh
           tabIndex={0}
         >
           <canvas ref={canvasRef} className="mosaic-canvas" />
+
+          {/* Loading Overlay until full-quality mosaic + HD zoom tiles finish loading */}
+          <AnimatePresence>
+            {!(mosaicLoaded && atlasLoaded) && (
+              <motion.div
+                className="mosaic-loader"
+                initial={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.35 }}
+              >
+                <div className="loader-ring">
+                  <span className="loader-sparkle">✨</span>
+                </div>
+                <p className="loader-title">Loading Padhu’s Portrait Mosaic...</p>
+                <div className="loader-bar-track">
+                  <div
+                    className="loader-bar-fill"
+                    style={{ width: `${Math.max(8, loadProgress)}%` }}
+                  />
+                </div>
+                <span className="loader-pct">
+                  {loadProgress > 0 ? `${loadProgress}%` : "Preparing 6,577 photo tiles..."}
+                </span>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           <AnimatePresence>
             {tourActive && tourStep >= 0 ? (

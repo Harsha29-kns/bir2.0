@@ -31,6 +31,7 @@ export default function App() {
   const [introOpen, setIntroOpen] = useState(true);
   const [hasEntered, setHasEntered] = useState(false);
   const [musicPlaying, setMusicPlaying] = useState(false);
+  const [heroImgLoaded, setHeroImgLoaded] = useState(false);
   const [mosaicMeta, setMosaicMeta] = useState(null);
   const [lightboxState, setLightboxState] = useState({
     open: false,
@@ -270,15 +271,22 @@ export default function App() {
                 </span>
                 <motion.a
                   href="#mosaic"
-                  className="hero-portrait-card"
+                  className={`hero-portrait-card ${heroImgLoaded ? "loaded" : "loading"}`}
                   title="Click to explore interactive mosaic"
                   whileHover={{ y: -6, rotate: -0.6 }}
                   transition={{ type: "spring", stiffness: 250, damping: 18 }}
                 >
+                  {!heroImgLoaded && (
+                    <div className="hero-skeleton" aria-hidden="true">
+                      <div className="loader-ring small" />
+                      <span>Loading portrait...</span>
+                    </div>
+                  )}
                   <img
                     src="assets/mosaic_web.webp"
                     alt="Photo mosaic portrait of Padhu"
                     decoding="async"
+                    onLoad={() => setHeroImgLoaded(true)}
                   />
                   <div className="portrait-caption">
                     <span>Tap to Zoom &amp; Click Any Memory</span>
